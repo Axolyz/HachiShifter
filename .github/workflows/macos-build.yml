@@ -16,7 +16,7 @@ concurrency:
 jobs:
   macos-arm64:
     name: macOS arm64 app-only
-    runs-on: macos-15
+    runs-on: macos-26
     timeout-minutes: 90
     defaults:
       run:
@@ -35,7 +35,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: .cache/fetch-macos/*-src
-          key: macos-15-arm64-dependencies-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+          key: macos-26-arm64-dependencies-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
       - name: Check native tools
         run: |
           xcrun clang --version
