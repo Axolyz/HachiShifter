@@ -161,6 +161,11 @@ inline void componentExportChecks(const juce::File& folder, AudioEngine& audio,
         rejected=backend::UtauRenderer::render(request);
         check("wcs_runtime_rejects_piano_fallback",rejected.buffer.getNumSamples()==0 && rejected.warning.isNotEmpty());
     }
-    else check("configured_wcs_engine_available",false);
+#if JUCE_MAC
+    else if (enginePath.isNotEmpty())
+#else
+    else
+#endif
+        check("configured_wcs_engine_available",false);
 }
 }

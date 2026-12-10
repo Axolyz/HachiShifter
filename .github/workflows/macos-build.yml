@@ -1,0 +1,72 @@
+name: macOS build
+on:
+  push:
+    branches: [macos]
+  pull_request:
+    branches: [macos]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  macos-arm64:
+    name: macOS arm64 app-only
+    runs-on: macos-15
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    env:
+      HACHI_FETCH_DIRECTORY: ${{ github.workspace }}/.cache/fetch-macos
+      CMAKE_BUILD_PARALLEL_LEVEL: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Fetch upstream for build provenance
+        run: git fetch --no-tags --filter=blob:none https://github.com/openhachimi/HachiShifter.git dev:refs/remotes/upstream/dev
+      - uses: actions/cache@v4
+        with:
+          path: .cache/fetch-macos/*-src
+          key: macos-15-arm64-dependencies-${{ hashFiles('CMakeLists.txt', 'cmake/**') }}
+      - name: Check native tools
+        run: |
+          xcrun clang --version
+          cmake --version
+          ninja --version
+      - name: Build Apple Silicon Release
+        run: |
+          mkdir -p validation/macos
+          tools/build-macos.sh build-macos 2>&1 | tee validation/macos/build.log
+      - name: Package the application and runtime
+        run: python3 tools/package-macos.py build-macos
+      - name: Verify the packaged application
+        run: python3 tools/verify-macos-package.py dist/HachiShifterNext-macos-arm64-app.zip
+      - name: Upload app-only package
+        uses: actions/upload-artifact@v4
+        with:
+          name: HachiShifterNext-macos-arm64-app
+          path: |
+            dist/HachiShifterNext-macos-arm64-app.zip
+            dist/HachiShifterNext-macos-arm64-app.zip.sha256
+          if-no-files-found: error
+          retention-days: 30
+          compression-level: 0
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-build-diagnostics
+          path: |
+            validation/macos/**/*.log
+            validation/macos/**/verification.txt
+            validation/macos/**/report.json
+          if-no-files-found: ignore
+          retention-days: 14

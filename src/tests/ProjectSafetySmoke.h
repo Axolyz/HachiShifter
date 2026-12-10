@@ -14,6 +14,7 @@ inline bool MainComponent::diagnosticProjectSafety(const juce::File& folder)
     const auto make=[&](const char* name)
     {
         ProjectData d;d.name=name;TrackData t;t.id="voice";t.name=name;t.compose=false;
+        initialiseMld5RenderPolicy(t);
         ClipData c;c.id="clip";c.durationSeconds=c.sourceDurationSeconds=2;c.sourceFile=media;
         c.showNoteHints=true;c.showNormalDisplay=true;c.gainEnvelope={{0,0},{2,-6}};
         ClipData part=c;part.id="part";part.notes.clear();c.parts.push_back(part);

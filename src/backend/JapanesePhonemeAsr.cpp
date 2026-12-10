@@ -48,7 +48,11 @@ bool JapanesePhonemeAsr::transcribe(const AnnotationAudio& audio, const juce::Fi
         JapaneseAsrResult decoded;
         auto options = makeOrtSessionOptions(execution, decoded.activeBackend);
         const auto path = model.getFullPathName();
+#if JUCE_WINDOWS
         Ort::Session session(environment, path.toWideCharPointer(), options);
+#else
+        Ort::Session session(environment, path.toRawUTF8(), options);
+#endif
         if (session.GetInputCount() != 1 || session.GetOutputCount() != 1)
         { error = "Unexpected Japanese ASR tensor count"; return false; }
         const auto inputInfo = session.GetInputTypeInfo(0);

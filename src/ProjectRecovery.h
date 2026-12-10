@@ -1,7 +1,6 @@
 #pragma once
 #include "ProjectModel.h"
 #include "ProjectFileIO.h"
-#include <juce_cryptography/juce_cryptography.h>
 #include <future>
 #include <optional>
 
@@ -11,18 +10,10 @@ class ProjectRecovery final
 {
 public:
     struct Entry { juce::File file, original; juce::String name, savedAt; };
-    struct Lease
-    {
-        explicit Lease(const juce::File& file)
-            : lock("HachiShifter-recovery-" + juce::SHA256(file.getFullPathName().toLowerCase().toUTF8()).toHexString()),
-              acquired(lock.enter(0)) {}
-        ~Lease() { if (acquired) lock.exit(); }
-        juce::InterProcessLock lock;
-        bool acquired;
-    };
+    using Lease = projectio::FileLock;
     explicit ProjectRecovery(juce::File directory)
         : root(std::move(directory)), file(root.getChildFile(juce::Uuid().toString()+".hjpx")),
-          lease(std::make_unique<Lease>(file)) {}
+          lease(tryClaim(file)) {}
     ~ProjectRecovery() { finish(); } // Only an approved save/discard removes recovery data.
     juce::File directory() const { return root; }
     juce::File currentFile() const { return file; }
@@ -36,7 +27,7 @@ public:
     }
     bool capture(const ProjectModel& model, const juce::File& original)
     {
-        if (pending.valid() || !lease->acquired) return false;
+        if (pending.valid() || !lease) return false;
         const auto data = model.snapshot();
         const auto revision = model.revisionNumber();
         const auto destination = file;
@@ -77,8 +68,8 @@ public:
     }
     static std::unique_ptr<Lease> tryClaim(const juce::File& file)
     {
-        auto result=std::make_unique<Lease>(file);
-        return result->acquired ? std::move(result) : nullptr;
+        auto result=std::make_unique<Lease>("HachiShifter-recovery-", file);
+        return result->isAcquired() ? std::move(result) : nullptr;
     }
     void adopt(const juce::File& source, std::unique_ptr<Lease> sourceLease)
     {

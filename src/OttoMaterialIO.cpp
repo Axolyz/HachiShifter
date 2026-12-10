@@ -1,9 +1,9 @@
 #include "OttoMaterialIO.h"
+#include "FiniteDecimal.h"
 #include "NativeDatasetAnnotation.h"
 #include "MaterialPreparationTasks.h"
 #include <juce_cryptography/juce_cryptography.h>
 #include <algorithm>
-#include <charconv>
 #include <cmath>
 #include <cstring>
 #include <limits>
@@ -39,10 +39,7 @@ S milliseconds(double seconds) { return number(millisecondsValue(seconds)); }
 double recoveredSeconds(double seconds) { return millisecondsValue(seconds) / 1000.0; }
 bool numeric(const S& s, double& n)
 {
-    auto bytes = s.toStdString();
-    if (bytes.empty()) return false;
-    auto result = std::from_chars(bytes.data(), bytes.data() + bytes.size(), n);
-    return result.ec == std::errc{} && result.ptr == bytes.data() + bytes.size() && std::isfinite(n);
+    return parseFiniteDecimal(s.toStdString(), n);
 }
 bool idValid(const S& s)
 {

@@ -158,10 +158,10 @@ endif()
 
 # GAME, FCPE and NSF-HiFiGAN use the official ONNX Runtime C++ API.  The runtime is part of
 # the application package, while the considerably larger model files remain in
-# the optional models/ directory.  Linux packages use CPU inference; Windows
+# the optional models/ directory. Linux and macOS use CPU inference; Windows
 # packages include the official DirectML provider and retain CPU fallback.
 option(HACHI_ENABLE_ONNX_ANALYSIS "Enable GAME/FCPE/NSF-HiFiGAN ONNX inference" ON)
-if(HACHI_ENABLE_ONNX_ANALYSIS AND (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
+if(HACHI_ENABLE_ONNX_ANALYSIS AND (WIN32 OR APPLE OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
     set(HACHI_ORT_VERSION "1.22.0")
     if(WIN32)
         set(HACHI_ORT_ARCHIVE
@@ -176,6 +176,20 @@ if(HACHI_ENABLE_ONNX_ANALYSIS AND (WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux"))
             URL_HASH "SHA256=4e7cb7ddce8cf837a7a75dc029209b520ca0101470fcdf275c1f49736a3615b9"
             DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
         FetchContent_MakeAvailable(directml_runtime)
+    elseif(APPLE)
+        set(hachi_macos_arch "${CMAKE_OSX_ARCHITECTURES}")
+        if(NOT hachi_macos_arch)
+            set(hachi_macos_arch "${CMAKE_SYSTEM_PROCESSOR}")
+        endif()
+        if(NOT hachi_macos_arch STREQUAL "arm64")
+            message(FATAL_ERROR "The bundled macOS ONNX Runtime supports arm64 only")
+        endif()
+        set(HACHI_ORT_ARCHIVE
+            "https://github.com/microsoft/onnxruntime/releases/download/v${HACHI_ORT_VERSION}/onnxruntime-osx-arm64-${HACHI_ORT_VERSION}.tgz")
+        set(HACHI_ORT_HASH "SHA256=cab6dcbd77e7ec775390e7b73a8939d45fec3379b017c7cb74f5b204c1a1cc07")
+        set(HACHI_ORT_INCLUDE_REL "include")
+        set(HACHI_ORT_PACKAGE_NAME "libonnxruntime.${HACHI_ORT_VERSION}.dylib")
+        set(HACHI_ORT_RUNTIME_REL "lib/${HACHI_ORT_PACKAGE_NAME}")
     else()
         set(HACHI_ORT_ARCHIVE
             "https://github.com/microsoft/onnxruntime/releases/download/v${HACHI_ORT_VERSION}/onnxruntime-linux-x64-${HACHI_ORT_VERSION}.tgz")
@@ -217,10 +231,15 @@ add_subdirectory(third_party/libllsm2 EXCLUDE_FROM_ALL)
 target_compile_definitions(ciglet PUBLIC FP_TYPE=float)
 target_compile_definitions(llsm PUBLIC FP_TYPE=float)
 
+set(HACHI_BUNDLE_ID "io.github.funnymdzz.hachishifter.next")
+if(APPLE)
+    set(HACHI_MACOS_BUNDLE_ID "io.github.axolyz.hachishifter.macos" CACHE STRING "macOS application bundle identifier")
+    set(HACHI_BUNDLE_ID "${HACHI_MACOS_BUNDLE_ID}")
+endif()
 juce_add_gui_app(HachiShifterNext
     PRODUCT_NAME "HachiShifter Next"
     COMPANY_NAME "funnymdzz"
-    BUNDLE_ID "io.github.funnymdzz.hachishifter.next"
+    BUNDLE_ID "${HACHI_BUNDLE_ID}"
     VERSION "${PROJECT_VERSION}"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/resources/icon-small.png"
@@ -486,10 +505,23 @@ if(TARGET hachi_onnxruntime)
     else()
         target_compile_definitions(HachiShifterNext PRIVATE HACHI_HAS_ORT_DML=0)
     endif()
-    add_custom_command(TARGET HachiShifterNext POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different
-            "${onnxruntime_SOURCE_DIR}/${HACHI_ORT_RUNTIME_REL}"
-            "$<TARGET_FILE_DIR:HachiShifterNext>/${HACHI_ORT_PACKAGE_NAME}")
+    if(APPLE)
+        set_target_properties(HachiShifterNext PROPERTIES
+            BUILD_WITH_INSTALL_RPATH TRUE
+            INSTALL_RPATH "@executable_path/../Frameworks")
+        set(hachi_ort_bundle_library "${onnxruntime_SOURCE_DIR}/${HACHI_ORT_RUNTIME_REL}")
+        set(hachi_ort_notices
+            "${onnxruntime_SOURCE_DIR}/LICENSE"
+            "${onnxruntime_SOURCE_DIR}/ThirdPartyNotices.txt")
+        set_source_files_properties("${hachi_ort_bundle_library}" PROPERTIES MACOSX_PACKAGE_LOCATION Frameworks)
+        set_source_files_properties(${hachi_ort_notices} PROPERTIES MACOSX_PACKAGE_LOCATION Resources/licenses/onnxruntime)
+        target_sources(HachiShifterNext PRIVATE "${hachi_ort_bundle_library}" ${hachi_ort_notices})
+    else()
+        add_custom_command(TARGET HachiShifterNext POST_BUILD
+            COMMAND ${CMAKE_COMMAND} -E copy_if_different
+                "${onnxruntime_SOURCE_DIR}/${HACHI_ORT_RUNTIME_REL}"
+                "$<TARGET_FILE_DIR:HachiShifterNext>/${HACHI_ORT_PACKAGE_NAME}")
+    endif()
     if(WIN32)
         add_custom_command(TARGET HachiShifterNext POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E copy_if_different
@@ -507,45 +539,59 @@ else()
     target_compile_definitions(HachiShifterNext PRIVATE HACHI_HAS_ONNX_ANALYSIS=0 HACHI_HAS_ORT_DML=0)
 endif()
 
-add_custom_command(TARGET HachiShifterNext POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:HachiShifterNext>/engines/diffsinger"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/bridge.py"
-        "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/expressions.py"
-        "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/variance_retake.py"
-        "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/compatibility.py"
-        "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/runtime.py"
-        "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/inference.py"
-        "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/timing.py"
-        "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/pronunciation.py"
-        "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/english_g2p.py"
-        "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/requirements.txt"
-        "$<TARGET_FILE_DIR:HachiShifterNext>/engines/diffsinger")
+if(NOT APPLE)
+    # The macOS preview does not include the Windows DiffSinger runtime.
+    add_custom_command(TARGET HachiShifterNext POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:HachiShifterNext>/engines/diffsinger"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/bridge.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/expressions.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/variance_retake.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/compatibility.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/runtime.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/inference.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/timing.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/pronunciation.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/english_g2p.py"
+            "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/requirements.txt"
+            "$<TARGET_FILE_DIR:HachiShifterNext>/engines/diffsinger")
+endif()
 
 # Translations are external runtime data, never compiled into the executable.
-# Use a dependency-tracked target so TSV-only edits also reach local builds.
-add_custom_target(HachiTranslations ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:HachiShifterNext>/lang"
-    COMMAND ${CMAKE_COMMAND} -E copy_if_different
-        "${CMAKE_CURRENT_SOURCE_DIR}/resources/lang/translations.tsv"
-        "$<TARGET_FILE_DIR:HachiShifterNext>/lang/translations.tsv"
-    DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/lang/translations.tsv")
-add_dependencies(HachiShifterNext HachiTranslations)
+if(APPLE)
+    set(hachi_translations "${CMAKE_CURRENT_SOURCE_DIR}/resources/lang/translations.tsv")
+    set_source_files_properties("${hachi_translations}" PROPERTIES MACOSX_PACKAGE_LOCATION Resources/lang)
+    FetchContent_GetProperties(yaml_cpp SOURCE_DIR hachi_yaml_source)
+    set_source_files_properties("${hachi_yaml_source}/LICENSE" PROPERTIES MACOSX_PACKAGE_LOCATION Resources/licenses/yaml-cpp)
+    set_source_files_properties("${juce_SOURCE_DIR}/LICENSE.md" PROPERTIES MACOSX_PACKAGE_LOCATION Resources/licenses/juce)
+    target_sources(HachiShifterNext PRIVATE
+        "${hachi_translations}" "${hachi_yaml_source}/LICENSE" "${juce_SOURCE_DIR}/LICENSE.md")
+else()
+    # Use a dependency-tracked target so TSV-only edits also reach local builds.
+    add_custom_target(HachiTranslations ALL
+        COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:HachiShifterNext>/lang"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/resources/lang/translations.tsv"
+            "$<TARGET_FILE_DIR:HachiShifterNext>/lang/translations.tsv"
+        DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/resources/lang/translations.tsv")
+    add_dependencies(HachiShifterNext HachiTranslations)
+endif()
 
-# Keep locally prepared analysis weights beside the binary, so builds and
-# portable packages use the same default without absolute machine paths.
-foreach(analysis_pack game/medium fcpe)
-    if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/models/${analysis_pack}")
-        add_custom_command(TARGET HachiShifterNext POST_BUILD
-            COMMAND ${CMAKE_COMMAND} -E copy_directory
-                "${CMAKE_CURRENT_SOURCE_DIR}/models/${analysis_pack}"
-                "$<TARGET_FILE_DIR:HachiShifterNext>/models/${analysis_pack}")
-    endif()
-endforeach()
-add_custom_command(TARGET HachiShifterNext POST_BUILD
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-        "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/pronunciation-data"
-        "$<TARGET_FILE_DIR:HachiShifterNext>/engines/diffsinger/pronunciation-data")
+if(NOT APPLE)
+    # Keep locally prepared analysis weights beside the portable binary.
+    foreach(analysis_pack game/medium fcpe)
+        if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/models/${analysis_pack}")
+            add_custom_command(TARGET HachiShifterNext POST_BUILD
+                COMMAND ${CMAKE_COMMAND} -E copy_directory
+                    "${CMAKE_CURRENT_SOURCE_DIR}/models/${analysis_pack}"
+                    "$<TARGET_FILE_DIR:HachiShifterNext>/models/${analysis_pack}")
+        endif()
+    endforeach()
+    add_custom_command(TARGET HachiShifterNext POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/engines/diffsinger/pronunciation-data"
+            "$<TARGET_FILE_DIR:HachiShifterNext>/engines/diffsinger/pronunciation-data")
+endif()
 
 # UTAU voicebanks commonly store oto.ini in CP932/Shift-JIS.  iconv is part of
 # libc on Linux and a system library on macOS; Windows uses MultiByteToWideChar.

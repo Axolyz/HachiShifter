@@ -129,7 +129,15 @@ juce::String resolveText(const juce::String& requested,I18n::Language language)
 }
 
 juce::File I18n::translationFile()
-{return juce::File::getSpecialLocation(juce::File::currentExecutableFile).getParentDirectory().getChildFile("lang").getChildFile("translations.tsv");}
+{
+    const auto executableDirectory = juce::File::getSpecialLocation(juce::File::currentExecutableFile).getParentDirectory();
+#if JUCE_MAC
+    const auto resourceDirectory = executableDirectory.getSiblingFile("Resources");
+#else
+    const auto& resourceDirectory = executableDirectory;
+#endif
+    return resourceDirectory.getChildFile("lang/translations.tsv");
+}
 I18n::LoadReport I18n::loadTranslations(const juce::File& file)
 {
     LoadReport report;auto next=parseCatalog(file,report);

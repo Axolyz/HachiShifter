@@ -45,7 +45,9 @@ inline void MainComponent::diagnosticWavExport(const juce::File& folder, std::fu
     const auto read = [](const juce::File& file)
     {
         juce::WavAudioFormat wav;
-        return std::unique_ptr<juce::AudioFormatReader>(wav.createReaderFor(file.createInputStream().release(),true));
+        auto stream = file.createInputStream();
+        return std::unique_ptr<juce::AudioFormatReader>(
+            stream ? wav.createReaderFor(stream.release(), true) : nullptr);
     };
     const auto samples = [](juce::AudioFormatReader& reader)
     {
@@ -159,7 +161,7 @@ inline void MainComponent::diagnosticWavExport(const juce::File& folder, std::fu
         juce::PNGImageFormat().writeImageToStream(dialog->createComponentSnapshot(dialog->getLocalBounds()),*stream);
     }
     dialog->exitModalState(1);
-    await([this]{return exportWaitingForRender;},[this,folder,check,finish,read,uiFile,await]
+    await([this]{return exportWaitingForRender && !audio.renderProgress();},[this,folder,check,finish,read,uiFile,await]
     {
         check("confirmed_options_frozen_before_render",exportWaitingForRender && pendingExportOptions.channels==1
             && pendingExportOptions.bitDepth==32 && pendingExportOptions.sampleRate==96000);
@@ -177,7 +179,7 @@ inline void MainComponent::diagnosticWavExport(const juce::File& folder, std::fu
         next->getComboBoxComponent("channels")->setSelectedId(2,juce::dontSendNotification);
         next->getComboBoxComponent("depth")->setSelectedId(1,juce::dontSendNotification);
         next->exitModalState(1);
-        await([this]{return exportWaitingForRender;},[this,folder,check,finish,read,lastFile,await]
+        await([this]{return exportWaitingForRender && !audio.renderProgress();},[this,folder,check,finish,read,lastFile,await]
         {
             finishExport();auto reader=read(lastFile);
             check("last_render_range_uses_settings",reader && reader->numChannels==2 && reader->bitsPerSample==16
