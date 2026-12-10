@@ -16,7 +16,9 @@ concurrency:
 jobs:
   macos-arm64:
     name: macOS arm64 app-only
-    runs-on: macos-26
+    # Only the repository owner's push may use an explicitly assigned one-job runner.
+    if: ${{ !vars.HACHI_ONESHOT_MAC_RUNNER || (github.event_name == 'push' && github.ref == 'refs/heads/macos' && github.actor == github.repository_owner) }}
+    runs-on: ${{ vars.HACHI_ONESHOT_MAC_RUNNER || 'macos-26' }}
     timeout-minutes: 90
     defaults:
       run:
