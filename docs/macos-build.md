@@ -22,4 +22,4 @@ ZIP 包含 `.app`、编译时的源码提交信息、许可证和文件清单，
 
 `macos-build.yml` 在 `macos` 分支 push、面向 `macos` 的 PR 和手动触发时执行同样的脚本。Actions 产物使用 ad-hoc 签名。选定公开版本后，为对应提交打独立的 Mac 标签，使用发布者的 Developer ID 签名并完成公证，然后验证最终发行包并上传到 fork 的 Releases。发布时提供对应源码、构建脚本与适用许可证，核对拟附带的依赖和模型的分发条款。
 
-仓库变量 `HACHI_LOCAL_MAC_RUNNER` 可以指定本地 runner 标签，供仓库所有者推送 `macos` 分支时使用。其他事件由 GitHub 的 `macos-26` runner 执行。本地 runner 上完成的 ZIP 也保留在该次任务的工作目录中，可直接验包和安装。
+仓库变量 `HACHI_LOCAL_MAC_RUNNER` 可以指定本地 runner 标签，供仓库所有者推送 `macos` 分支时使用。GitHub 记录构建和验包结果，本地 runner 的依赖缓存保存在 runner 工作区，ZIP 和测试报告保存在该次任务的工作目录，可直接安装。其他事件由 GitHub 的 `macos-26` runner 执行，并上传对应产物。
