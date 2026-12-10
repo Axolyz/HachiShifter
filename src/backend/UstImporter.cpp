@@ -180,6 +180,13 @@ juce::String UstImporter::decode(const juce::MemoryBlock& bytes,
         encodingUsed = codePageName(bestPage);
         return juce::String(best.c_str(), best.size());
     }
+#else
+    const auto codePage = LegacyTextCodec::detect(bytes, {}, localCodePage);
+    if (const auto decoded = LegacyTextCodec::decodeBytes(bytes, codePage))
+    {
+        encodingUsed = LegacyTextCodec::name(codePage);
+        return *decoded;
+    }
 #endif
     encodingUsed = "Latin-1";
     return juce::String::createStringFromData(data, static_cast<int>(bytes.getSize()));
