@@ -3,6 +3,10 @@
 #include <juce_cryptography/juce_cryptography.h>
 #include <optional>
 #include <vector>
+#if JUCE_MAC
+ #include <CoreFoundation/CFString.h>
+ #include <CoreFoundation/CFStringEncodingExt.h>
+#endif
 #if JUCE_WINDOWS
  #ifndef NOMINMAX
   #define NOMINMAX
@@ -46,6 +50,20 @@ public:
         std::vector<wchar_t> wide((size_t)count+1,0);if(MultiByteToWideChar((UINT)cp,MB_ERR_INVALID_CHARS,data,(int)size,wide.data(),count)!=count)return std::nullopt;
         return juce::String(wide.data(),(size_t)count);
 #else
+ #if JUCE_MAC
+        if (cp == 65001 || cp == 54936)
+        {
+            // JUCE's UTF-8 check can accept malformed continuation bytes, and
+            // the system iconv GB18030 does not handle supplementary characters.
+            const CFStringEncoding encoding = cp == 65001 ? kCFStringEncodingUTF8 : kCFStringEncodingGB_18030_2000;
+            const auto decoded = CFStringCreateWithBytes(kCFAllocatorDefault,
+                reinterpret_cast<const UInt8*>(data), static_cast<CFIndex>(size), encoding, false);
+            if (decoded == nullptr) return std::nullopt;
+            auto text = juce::String::fromCFString(decoded);
+            CFRelease(decoded);
+            return text;
+        }
+ #endif
         if(cp==65001){if(!juce::CharPointer_UTF8::isValidString(data,(int)size))return std::nullopt;return juce::String::fromUTF8(data,(int)size);}
  #if HACHI_LEGACY_ICONV
         auto conv=iconv_open("UTF-8",cp==932?"CP932":name(cp).toRawUTF8());if(conv==(iconv_t)-1)return std::nullopt;
@@ -65,6 +83,21 @@ public:
         const auto count=WideCharToMultiByte((UINT)cp,flags,wide.data(),(int)wide.size(),nullptr,0,nullptr,substitution);
         if(count>0&&!replaced){bytes.setSize((size_t)count);replaced=FALSE;const auto n=WideCharToMultiByte((UINT)cp,flags,wide.data(),(int)wide.size(),(char*)bytes.getData(),count,nullptr,substitution);if(n==count&&!replaced){const auto back=decodeBytes(bytes,cp);if(back&&*back==text)return true;}}
 #else
+ #if JUCE_MAC
+        if (cp == 54936)
+        {
+            const auto source = text.toCFString();
+            const auto encoded = CFStringCreateExternalRepresentation(kCFAllocatorDefault,
+                source, kCFStringEncodingGB_18030_2000, 0);
+            CFRelease(source);
+            if (encoded != nullptr)
+            {
+                bytes.append(CFDataGetBytePtr(encoded), static_cast<std::size_t>(CFDataGetLength(encoded)));
+                CFRelease(encoded);
+                return true;
+            }
+        }
+ #endif
  #if HACHI_LEGACY_ICONV
         auto conv=iconv_open(cp==932?"CP932":name(cp).toRawUTF8(),"UTF-8");if(conv!=(iconv_t)-1){std::vector<char> result(text.getNumBytesAsUTF8()*4+8);char* in=const_cast<char*>(text.toRawUTF8());char* out=result.data();size_t left=text.getNumBytesAsUTF8(),room=result.size();const auto status=iconv(conv,&in,&left,&out,&room);iconv_close(conv);if(status!=(size_t)-1&&!left){bytes.append(result.data(),result.size()-room);return true;}}
  #endif

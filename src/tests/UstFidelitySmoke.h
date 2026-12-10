@@ -57,6 +57,28 @@ inline bool ustFidelitySmoke(const juce::File& folder,const juce::File& probe={}
         data.tracks[0].clips[0].notes[0].utauPreutteranceOverrideEnabled=true;data.tracks[0].clips[0].notes[0].utauPreutteranceSeconds=0;model.resetDocument(data);model.exportUst(out,data.tracks[0].id,error,warnings);doc=LegacyTextCodec::read(out,error,cp,false);check("ust_"+tag+"_explicit_zero_after_edit",doc&&doc->text.contains("PreUtterance=0\r\n"));
         data.tracks[0].clips[0].notes[1].startSeconds=.3;model.resetDocument(data);const auto before=bytes(out);check("ust_"+tag+"_overlap_atomic_failure",!model.exportUst(out,data.tracks[0].id,error,warnings)&&bytes(out)==before);
     }
+    {
+        const auto input = folder.getChildFile("signed-preutterance.ust");
+        const auto saved = input.withFileExtension("hjpx");
+        const auto output = folder.getChildFile("signed-preutterance-export.ust");
+        const auto signedUst = original.replace("PreUtterance=0\r\n", "PreUtterance=-90\r\n");
+        ProjectModel imported, reopened;
+        const auto loaded = input.replaceWithText(signedUst, false, false, nullptr)
+            && imported.addUstFile(input, error, warnings, ProjectModel::UstImportMode::replaceProject,
+                                    nullptr, 65001, TrackType::utau)
+            && imported.save(saved, error) && reopened.load(saved, error);
+        check("negative_preutterance_project_reopens", loaded);
+        if (loaded)
+        {
+            const auto reopenedData = reopened.snapshot();
+            const auto& track = reopenedData.tracks.front();
+            const auto& note = track.clips.front().notes[1];
+            check("negative_preutterance_survives_hjpx", note.utauPreutteranceOverrideEnabled
+                  && std::abs(note.utauPreutteranceSeconds + 0.09) < 1.0e-8);
+            check("negative_preutterance_survives_ust_roundtrip",
+                  reopened.exportUst(output, track.id, error, warnings) && bytes(output) == bytes(input));
+        }
+    }
     juce::StringArray parseWarnings;const auto parsed=backend::UstImporter::parse(original.replace("Mode2=False","Mode2=True"),parseWarnings);check("mode2_keeps_inactive_mode1_values",parsed.mode2&&parsed.notes[1].mode1Cents.size()==4&&parsed.notes[1].hasPitchBend);
     auto f=folder.getChildFile("mode2.ust");f.replaceWithText(original.replace("Mode2=False","Mode2=True"),false,false,nullptr);ProjectModel model;model.addUstFile(f,error,warnings);auto data=model.snapshot();
     if(!data.tracks.empty())

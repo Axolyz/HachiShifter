@@ -39,6 +39,45 @@ inline bool MainComponent::diagnosticProjectSafety(const juce::File& folder)
     check("backup_is_exact_previous_version",bytes(backup)==aBytes);
     ProjectModel loaded;check("new_project_load_succeeds",loaded.load(file,error)&&error.isEmpty());
     check("save_load_flags_refs_envelopes_and_parts",loaded.contentFingerprint()==model.contentFingerprint());
+    {
+        const auto moved = folder.getChildFile("moved-windows-project");
+        const auto movedMedia = moved.getChildFile("media").getChildFile(juce::String::fromUTF8("素材.wav"));
+        const auto partMedia = moved.getChildFile("parts/legacy-take.wav");
+        const auto movedBank = moved.getChildFile("voice/Example");
+        const auto movedProject = moved.getChildFile("project.hjpx");
+        const auto movedMediaReady = movedMedia.getParentDirectory().createDirectory().wasOk()
+            && movedMedia.replaceWithText("relative media")
+            && moved.getChildFile(movedMedia.getFileName()).replaceWithText("different media with the same name")
+            && partMedia.getParentDirectory().createDirectory().wasOk() && partMedia.replaceWithText("part")
+            && movedBank.createDirectory().wasOk();
+
+        auto tree = projectio::validatedTree(bBytes);
+        auto track = tree.getChildWithName("Track");
+        track.setProperty("voicebankDirectory", "Q:\\Hachi-ProjectSafety-Missing\\voice\\Example", nullptr);
+        track.setProperty("voicebankDirectoryRelative", "voice\\Example", nullptr);
+        auto clip = track.getChildWithName("Clip");
+        clip.setProperty("sourceFile", "Q:\\Hachi-ProjectSafety-Missing\\media\\" + movedMedia.getFileName(), nullptr);
+        clip.setProperty("sourceFileRelative", "media\\" + movedMedia.getFileName(), nullptr);
+        auto part = clip.getChildWithName("ClipParts").getChild(0).getChildWithName("Track").getChildWithName("Clip");
+        part.setProperty("sourceFile", "Q:\\Hachi-ProjectSafety-Missing\\original-parts\\legacy-take.wav", nullptr);
+        part.removeProperty("sourceFileRelative", nullptr);
+        juce::MemoryOutputStream movedBytes;
+        tree.writeToStream(movedBytes);
+        ProjectModel relocated;
+        const auto loadedMoved = movedMediaReady
+            && movedProject.replaceWithData(movedBytes.getData(), movedBytes.getDataSize())
+            && relocated.load(movedProject, error);
+        check("windows_paths_load_after_project_move", loadedMoved);
+        if (loadedMoved)
+        {
+            const auto movedData = relocated.snapshot();
+            const auto& movedTrack = movedData.tracks.front();
+            const auto& movedClip = movedTrack.clips.front();
+            check("windows_relative_media_wins_over_basename_match", movedClip.sourceFile == movedMedia);
+            check("windows_part_path_recovers_from_basename", movedClip.parts.front().sourceFile == partMedia);
+            check("windows_relative_voicebank_resolves", movedTrack.voicebankDirectory == movedBank);
+        }
+    }
     loaded.replace(c);loaded.undo();check("history_exists_before_reload",loaded.canRedo());
     check("successful_load_discards_old_history",loaded.load(file,error)&&!loaded.canUndo()&&!loaded.canRedo());
     loaded.replace(c);const auto beforeBad=loaded.contentFingerprint();const auto revision=loaded.revisionNumber();

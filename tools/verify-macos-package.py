@@ -23,6 +23,7 @@ SMOKES = (
     "mld5-render-order-ui",
     "world-source-assembly",
     "ustx-importer",
+    "ust-fidelity",
     "project-safety",
     "wav-export-options",
 )

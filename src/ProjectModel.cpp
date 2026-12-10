@@ -13184,20 +13184,36 @@ ProjectData ProjectModel::fromValueTree(const juce::ValueTree& root,
     ProjectData data;
     data.hamoodState=root["hamoodState"].toString();
     const auto projectDirectory = projectFile.getParentDirectory();
+    const auto storedFile = [](const juce::String& path)
+    {
+        return path.isEmpty() ? juce::File{} : juce::File::getCurrentWorkingDirectory().getChildFile(path);
+    };
+    const auto resolveRelative = [&](const juce::String& relative, bool directory)
+    {
+        if (relative.isEmpty()) return juce::File{};
+        const auto exists = [directory](const juce::File& file)
+        {
+            return directory ? file.isDirectory() : file.existsAsFile();
+        };
+        const auto native = projectDirectory.getChildFile(relative);
+        if (exists(native)) return native;
+        // A project saved on Windows can name a sibling using backslashes.
+        const auto portable = relative.replaceCharacter('\\', '/');
+        if (portable == relative) return juce::File{};
+        const auto candidate = projectDirectory.getChildFile(portable);
+        return exists(candidate) ? candidate : juce::File{};
+    };
     std::map<juce::String, juce::File> recursiveMedia;
     auto indexedMedia = false;
     const auto resolveSource = [&](const juce::ValueTree& clipTree)
     {
         const auto storedPath = clipTree.getProperty("sourceFile").toString();
-        juce::File source(storedPath);
+        const auto source = storedFile(storedPath);
         if (source.existsAsFile()) return source;
-        const auto relative = clipTree.getProperty("sourceFileRelative").toString();
-        if (relative.isNotEmpty())
-        {
-            const auto candidate = projectDirectory.getChildFile(relative);
-            if (candidate.existsAsFile()) return candidate;
-        }
-        const auto fileName = source.getFileName();
+        const auto relative = resolveRelative(clipTree.getProperty("sourceFileRelative").toString(), false);
+        if (relative != juce::File{}) return relative;
+        const auto portable = storedPath.startsWithChar('/') ? storedPath : storedPath.replaceCharacter('\\', '/');
+        const auto fileName = portable.substring(portable.lastIndexOfChar('/') + 1);
         if (fileName.isNotEmpty())
         {
             const auto besideProject = projectDirectory.getChildFile(fileName);
@@ -13320,7 +13336,7 @@ ProjectData ProjectModel::fromValueTree(const juce::ValueTree& root,
         track.nsfNoiseProtection = static_cast<bool>(trackTree.getProperty("nsfNoiseProtection", false));
         track.nsfHnsepEnabled = static_cast<bool>(trackTree.getProperty("nsfHnsepEnabled", false));
         track.nativeNsfAudio = static_cast<bool>(trackTree.getProperty("nativeNsfAudio", false));
-        track.voicebankDirectory = juce::File(
+        track.voicebankDirectory = storedFile(
             trackTree.getProperty("voicebankDirectory").toString());
         track.utauConsonantVelocity = static_cast<int>(
             trackTree.getProperty("utauConsonantVelocity", 100));
@@ -13342,12 +13358,8 @@ ProjectData ProjectModel::fromValueTree(const juce::ValueTree& root,
                    ? UtauMode::jie : UtauMode::classic);
         if (!track.voicebankDirectory.isDirectory())
         {
-            const auto relative = trackTree.getProperty("voicebankDirectoryRelative").toString();
-            if (relative.isNotEmpty())
-            {
-                const auto candidate = projectDirectory.getChildFile(relative);
-                if (candidate.isDirectory()) track.voicebankDirectory = candidate;
-            }
+            const auto relative = resolveRelative(trackTree.getProperty("voicebankDirectoryRelative").toString(), true);
+            if (relative != juce::File{}) track.voicebankDirectory = relative;
         }
         track.pitchAlgorithm = trackTree.hasProperty("pitchAlgorithm")
             ? parsePitchAlgorithm(trackTree.getProperty("pitchAlgorithm").toString())
@@ -13605,8 +13617,8 @@ ProjectData ProjectModel::fromValueTree(const juce::ValueTree& root,
                 }
                 note.utauPreutteranceOverrideEnabled = static_cast<bool>(
                     noteTree.getProperty("utauPreutteranceOverrideEnabled", false));
-                note.utauPreutteranceSeconds = std::max(0.0, static_cast<double>(
-                    noteTree.getProperty("utauPreutteranceSeconds", 0.0)));
+                const auto preutterance = static_cast<double>(noteTree.getProperty("utauPreutteranceSeconds", 0.0));
+                if (std::isfinite(preutterance)) note.utauPreutteranceSeconds = preutterance;
                 note.utauOverlapOverrideEnabled = static_cast<bool>(
                     noteTree.getProperty("utauOverlapOverrideEnabled", false));
                 note.utauOverlapSeconds = static_cast<double>(
