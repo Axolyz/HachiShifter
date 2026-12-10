@@ -1,4 +1,5 @@
 #include "OrtExecution.h"
+#include <algorithm>
 
 #if defined(HACHI_HAS_ORT_DML) && HACHI_HAS_ORT_DML
 #include <dml_provider_factory.h>
@@ -22,6 +23,17 @@ juce::String inferenceBackendName(InferenceBackend backend)
 bool inferenceBackendAvailable(InferenceBackend backend)
 {
     if (backend == InferenceBackend::automatic || backend == InferenceBackend::cpu) return true;
+#if JUCE_MAC && defined(HACHI_HAS_ONNX_ANALYSIS) && HACHI_HAS_ONNX_ANALYSIS
+    if (backend == InferenceBackend::coreML)
+    {
+        static const bool available = []
+        {
+            const auto providers = Ort::GetAvailableProviders();
+            return std::find(providers.begin(), providers.end(), "CoreMLExecutionProvider") != providers.end();
+        }();
+        return available;
+    }
+#endif
 #if defined(HACHI_HAS_ORT_DML) && HACHI_HAS_ORT_DML
     if (backend == InferenceBackend::directML) return true;
 #endif
@@ -63,8 +75,21 @@ Ort::SessionOptions makeOrtSessionOptions(const OrtExecutionConfig& config,
         activeBackend << ":gpu" << device;
 #endif
     }
-    else if (config.intraOpThreads > 0)
-        options.SetIntraOpNumThreads(config.intraOpThreads);
+    else
+    {
+        if (config.intraOpThreads > 0)
+            options.SetIntraOpNumThreads(config.intraOpThreads);
+#if JUCE_MAC
+        if (resolved == InferenceBackend::coreML)
+        {
+            // Match the stable FCPE provider configuration used on macOS.
+            // ORT assigns unsupported operators to its CPU provider.
+            options.AppendExecutionProvider("CoreML", {
+                { "ModelFormat", "NeuralNetwork" }, { "MLComputeUnits", "ALL" }
+            });
+        }
+#endif
+    }
     return options;
 }
 #endif

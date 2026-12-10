@@ -1,6 +1,6 @@
 # macOS Apple Silicon 构建
 
-社区版与 `dev` 共用根目录的 CMake 工程和 `HachiShifterNext` 目标。Mac 使用 Apple Clang 和 Ninja 构建 Release，目标为 arm64、macOS 14 或更新版本。ONNX Runtime 固定为 1.22.0，使用 CPU。
+社区版与 `dev` 共用根目录的 CMake 工程和 `HachiShifterNext` 目标。Mac 使用 Apple Clang 和 Ninja 构建 Release，目标为 arm64、macOS 14 或更新版本。ONNX Runtime 固定为 1.22.0，自动选择默认使用 CPU。
 
 ## 本机构建和验包
 
@@ -18,7 +18,9 @@ ZIP 包含 `.app`、编译时的源码提交信息、许可证和文件清单，
 
 ## 功能和发布
 
-默认是 app-only 预览包，包含原生渲染器、翻译目录和 ONNX Runtime。需要权重的算法由用户选择兼容的模型路径。DiffSinger、WCSNDM 等需要独立移植的外部运行时留待后续验证。
+默认是 app-only 预览包，包含原生渲染器、翻译目录和 ONNX Runtime。需要权重的算法由用户选择兼容的模型路径。
+
+在 ONNX Runtime 提供 Core ML 的构建中，可以在分析设置中显式选择 CoreML，或对命令行设置 `HACHISHIFTER_INFERENCE=coreml`。语音分析的 FCPE 会把受支持的算子交给 Core ML，GAME 继续使用 CPU。DiffSinger、WCSNDM 等需要独立移植的外部运行时留待后续验证。
 
 `macos-build.yml` 在 `macos` 分支 push、面向 `macos` 的 PR 和手动触发时执行同样的脚本。Actions 产物使用 ad-hoc 签名。选定公开版本后，为对应提交打独立的 Mac 标签，使用发布者的 Developer ID 签名并完成公证，然后验证最终发行包并上传到 fork 的 Releases。发布时提供对应源码、构建脚本与适用许可证，核对拟附带的依赖和模型的分发条款。
 

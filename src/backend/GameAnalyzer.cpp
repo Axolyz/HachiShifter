@@ -654,21 +654,26 @@ GameAnalyzer::Result GameAnalyzer::analyse(const juce::File& audioFile,
     }
     try
     {
+        auto gameOptions = options;
+        if (gameOptions.inference == InferenceBackend::coreML)
+            gameOptions.inference = InferenceBackend::cpu;
         auto& shared = cache();
         std::scoped_lock lock(shared.mutex);
         const auto path = modelDirectory.getFullPathName();
         if (shared.sessions == nullptr || shared.path != path
             || shared.threads != options.intraOpThreads
-            || shared.inference != options.inference
+            || shared.inference != gameOptions.inference
             || shared.deviceIndex != options.deviceIndex)
         {
-            shared.sessions = std::make_unique<Sessions>(modelDirectory, options);
+            shared.sessions = std::make_unique<Sessions>(modelDirectory, gameOptions);
             shared.path = path;
             shared.threads = options.intraOpThreads;
-            shared.inference = options.inference;
+            shared.inference = gameOptions.inference;
             shared.deviceIndex = options.deviceIndex;
         }
         result.activeInference = shared.sessions->activeInference;
+        if (resolvedInferenceBackend(options.inference) == InferenceBackend::coreML && result.fcpeUsed)
+            result.activeInference << "+coreml-fcpe";
         auto waveform = resampleLinear(decoded.mono, decoded.sampleRate,
                                        shared.sessions->config.sampleRate);
         const auto samplesPerFrame = std::max<std::size_t>(1,

@@ -211,6 +211,8 @@ AnalysisStatus AnalysisService::status(const AnalysisConfig& config)
     result.onnxRuntimeReady = GameAnalyzer::runtimeAvailable();
     if (result.gameModelReady && result.onnxRuntimeReady)
     {
+        if (result.activeInference == "coreml")
+            result.activeInference = result.fcpeModelReady ? "cpu+coreml-fcpe" : "cpu";
         result.activeBackend = result.fcpeModelReady ? "GAME+FCPE" : "GAME+native-hq";
         result.message = "GAME " + result.gameModel
             + (result.fcpeModelReady ? " ready; FCPE model ready"
@@ -238,6 +240,7 @@ AnalysisResult AnalysisService::analyse(const juce::File& file,
 {
     AnalysisResult result;
     result.status = status(config);
+    juce::String fullFcpeInference;
     if (result.status.gameModelReady && result.status.onnxRuntimeReady)
     {
         GameAnalyzer::Options options;
@@ -258,6 +261,8 @@ AnalysisResult AnalysisService::analyse(const juce::File& file,
         {
             result.sourcePitchNotes=std::move(game.sourcePitchNotes);
             result.sourcePitchVoicedPoints=game.sourcePitchVoicedPoints;
+            if (game.fcpeUsed && !result.sourcePitchNotes.empty())
+                fullFcpeInference = game.activeInference;
         }
         if (!result.notes.empty())
         {
@@ -273,6 +278,14 @@ AnalysisResult AnalysisService::analyse(const juce::File& file,
     }
     result.notes = NativeAnalyzer::analyse(file, error, std::move(progress));
     result.status.activeBackend = "native-hq";
+    if (fullFcpeInference.isNotEmpty() && error == "Audio analysis found no voiced syllable")
+    {
+        // Source registration can retain a complete F0/UV reference without
+        // inventing an editable note for this recording. The cache validates it.
+        result.status.activeBackend = "FCPE";
+        result.status.activeInference = fullFcpeInference;
+        error.clear();
+    }
     if(config.preserveFullSourcePitch&&result.sourcePitchNotes.empty())
     {
         result.sourcePitchNotes=result.notes;
