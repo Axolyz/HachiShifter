@@ -21,3 +21,5 @@ ZIP 包含 `.app`、编译时的源码提交信息、许可证和文件清单，
 默认是 app-only 预览包，包含原生渲染器、翻译目录和 ONNX Runtime。需要权重的算法由用户选择兼容的模型路径。DiffSinger、WCSNDM 等需要独立移植的外部运行时留待后续验证。
 
 `macos-build.yml` 在 `macos` 分支 push、面向 `macos` 的 PR 和手动触发时执行同样的脚本。Actions 产物使用 ad-hoc 签名。选定公开版本后，为对应提交打独立的 Mac 标签，使用发布者的 Developer ID 签名并完成公证，然后验证最终发行包并上传到 fork 的 Releases。发布时提供对应源码、构建脚本与适用许可证，核对拟附带的依赖和模型的分发条款。
+
+仓库变量 `HACHI_LOCAL_MAC_RUNNER` 可以指定本地 runner 标签，供仓库所有者推送 `macos` 分支时使用。其他事件由 GitHub 的 `macos-26` runner 执行。本地 runner 上完成的 ZIP 也保留在该次任务的工作目录中，可直接验包和安装。
