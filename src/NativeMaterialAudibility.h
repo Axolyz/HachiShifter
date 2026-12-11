@@ -18,6 +18,7 @@ struct NativeMaterialBodyEvidence
 {
     bool known=false,hardRejected=false;
     double domainSeconds=0,activeSeconds=0,stableSeconds=0,activeFraction=0;
+    double vowelActiveSeconds=0; // duration evidence for stretchable V ranking
     double leadingQuietSeconds=0,trailingQuietSeconds=0;
     bool operator==(const NativeMaterialBodyEvidence&) const=default;
 };
@@ -39,6 +40,11 @@ inline NativeMaterialBodyEvidence nativeMaterialBodyEvidence(const NativeMateria
     std::vector<float> active;for(const auto level:levels)if(level>quiet)active.push_back(level);
     const auto median=active.empty()?0.f:active[active.size()/2];
     const auto stableThreshold=std::max(quiet,median*.5011872f); // median -6 dB
+    // Use a relative reference so quiet recordings retain their usable vowel.
+    // Longer windows tolerate isolated peaks; short ones keep the presence gate.
+    const auto vowelThreshold=levels.size()>=10
+        ? std::max(quiet,levels[(levels.size()-1)*9/10]*.039810717f) // p90 -28 dB
+        : quiet;
     result.known=true;result.domainSeconds=to-from;
     double stableRun=0,bestStable=0,firstActive=to,lastActive=from;
     for(std::size_t i=a;i<b;++i)
@@ -47,6 +53,7 @@ inline NativeMaterialBodyEvidence nativeMaterialBodyEvidence(const NativeMateria
         if(weight<=0)continue;
         const auto level=profile.rms[i];
         if(level>quiet){result.activeSeconds+=weight;firstActive=std::min(firstActive,lo);lastActive=std::max(lastActive,hi);}
+        if(level>vowelThreshold)result.vowelActiveSeconds+=weight;
         if(level>=stableThreshold&&level>quiet){stableRun+=weight;bestStable=std::max(bestStable,stableRun);}else stableRun=0;
     }
     result.activeFraction=result.activeSeconds/result.domainSeconds;result.stableSeconds=bestStable;

@@ -1410,7 +1410,7 @@ bool NativeAutoMaterialIndex::prepareInternal(const ProjectData& project,const S
                         const auto b=std::min(timing.sourceStartSeconds+segment.sourceEndSeconds,scoreSourceTo);
                         if(b<=a)continue;
                         const auto usable=nativeMaterialBodyEvidence(*pcm->second,a,b);
-                        measured=true;complete&=usable.known;active+=usable.activeSeconds;
+                        measured=true;complete&=usable.known;active+=usable.vowelActiveSeconds;
                     }
                     if(measured&&complete)c.perNote[j].usableSourceSeconds=std::min(sourceElastic,active);
                 }

@@ -15,7 +15,7 @@ inline bool runNativeMaterialAudibilitySmoke(const juce::File& output)
     check("ordinary_energy_is_qualified_without_any_F0_input",audible.known&&!audible.hardRejected&&audible.activeFraction>.999&&audible.stableSeconds>.49);
     auto quiet=sound;std::fill(quiet.rms.begin(),quiet.rms.end(),.00001f);
     const auto whisper=nativeMaterialBodyEvidence(quiet,0,.5);
-    check("quiet_unvoiced_speech_not_mistaken_for_silence",whisper.known&&!whisper.hardRejected&&whisper.activeFraction>.999);
+    check("quiet_unvoiced_speech_not_mistaken_for_silence",whisper.known&&!whisper.hardRejected&&whisper.activeFraction>.999&&whisper.vowelActiveSeconds>.49);
     auto click=quiet;click.rms[30]=.1f;
     check("isolated_click_cannot_turn_real_whisper_into_hard_unsafe",!nativeMaterialBodyEvidence(click,0,.5).hardRejected);
     auto edge=quiet;edge.rms.assign(100,0.f);edge.rms[0]=.1f;
@@ -25,6 +25,10 @@ inline bool runNativeMaterialAudibilitySmoke(const juce::File& output)
     auto tail=silent;for(int i=30;i<90;++i)tail.rms[std::size_t(i)]=.1f;
     const auto body=nativeMaterialBodyEvidence(tail,0,.5);
     check("edge_quiet_not_counted_as_usable_body",body.known&&!body.hardRejected&&std::abs(body.activeSeconds-.3)<1.e-6&&body.leadingQuietSeconds>.149&&body.trailingQuietSeconds>.049);
+    auto weakTail=sound;std::fill(weakTail.rms.begin()+55,weakTail.rms.end(),.002f);
+    const auto withWeakTail=nativeMaterialBodyEvidence(weakTail,0,.5);
+    check("audible_weak_tail_is_excluded_from_usable_vowel_length",
+        withWeakTail.activeSeconds>.49&&std::abs(withWeakTail.vowelActiveSeconds-.275)<1.e-6);
     check("source_window_crop_is_not_entire_file_duration",nativeMaterialBodyEvidence(tail,.15,.45).activeFraction>.999);
     check("missing_domain_not_fabricated_good_or_bad",!nativeMaterialBodyEvidence(sound,.3,.8).known);
     check("short_consonant_closure_not_rejected_by_vowel_minimum",!nativeMaterialBodyEvidence(silent,0,.01).hardRejected);
